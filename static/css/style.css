@@ -127,15 +127,17 @@ code { font-family: 'Fira Code', monospace; font-size: 0.85em;
 
 /* Buttons */
 .btn-primary {
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 12px 24px; border: none; border-radius: var(--radius-sm);
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  padding: 12px 28px; border: none; border-radius: var(--radius-sm);
   background: linear-gradient(135deg, var(--clr-accent), var(--clr-accent2));
-  color: white; font-weight: 600; font-size: 0.92rem; cursor: pointer;
+  color: white; font-weight: 600; font-size: 0.95rem; cursor: pointer;
   transition: var(--transition); font-family: inherit;
+  box-shadow: 0 4px 12px rgba(79, 142, 247, 0.2);
 }
 .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(79,142,247,0.35); }
+.btn-primary svg { width: 20px; height: 20px; flex-shrink: 0; }
 .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
-.btn-primary.full-width { width: 100%; }
+.btn-primary.full-width { width: 100%; margin-top: 10px; }
 
 .btn-secondary {
   display: flex; align-items: center; justify-content: center; gap: 6px;
