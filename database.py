@@ -30,7 +30,7 @@ def init_db():
                 username      TEXT    UNIQUE NOT NULL,
                 email         TEXT    UNIQUE NOT NULL,
                 password_hash TEXT    NOT NULL,
-                created_at    TEXT    DEFAULT (datetime('now'))
+                created_at    TEXT    DEFAULT (datetime('now', 'localtime'))
             );
 
             CREATE TABLE IF NOT EXISTS persons (
@@ -38,7 +38,7 @@ def init_db():
                 name          TEXT    NOT NULL,
                 rfid_uid      TEXT    UNIQUE NOT NULL,
                 face_image    TEXT    NOT NULL,
-                enrolled_at   TEXT    DEFAULT (datetime('now'))
+                enrolled_at   TEXT    DEFAULT (datetime('now', 'localtime'))
             );
 
             CREATE TABLE IF NOT EXISTS entry_logs (
@@ -49,7 +49,7 @@ def init_db():
                 face_matched  INTEGER DEFAULT 0,
                 confidence    REAL    DEFAULT 0.0,
                 status        TEXT    NOT NULL,
-                timestamp     TEXT    DEFAULT (datetime('now')),
+                timestamp     TEXT    DEFAULT (datetime('now', 'localtime')),
                 FOREIGN KEY (person_id) REFERENCES persons(id)
             );
         """)

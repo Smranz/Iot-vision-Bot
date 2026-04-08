@@ -348,16 +348,15 @@ async def verify_face(person_name: str = Form(...),
         status = "DENIED"
         message = "Face mismatch."
 
-    # Log only on Success or final attempt to avoid log spamming
-    if matched:
-        database.log_entry(
-            rfid_uid=person["rfid_uid"],
-            name=person["name"],
-            person_id=person["id"],
-            face_matched=matched,
-            confidence=confidence,
-            status=status
-        )
+    # Always log the attempt (Success or Denied)
+    database.log_entry(
+        rfid_uid=person["rfid_uid"],
+        name=person["name"],
+        person_id=person["id"],
+        face_matched=matched,
+        confidence=confidence,
+        status=status
+    )
 
     return JSONResponse({
         "success": matched,
