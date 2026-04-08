@@ -50,6 +50,20 @@ app.mount("/static", StaticFiles(directory=str(BASE_DIR / "static")), name="stat
 app.mount("/faces", StaticFiles(directory=str(BASE_DIR / "known_faces")), name="faces")
 templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
+@app.on_event("startup")
+async def startup_event():
+    import socket
+    hostname = socket.gethostname()
+    local_ip = socket.gethostbyname(hostname)
+    print("\n" + "═"*60)
+    print("  🚀 VISIONBOT DUAL-AUTH SYSTEM IS LIVE!")
+    print("  ────────────────────────────────────────────────────────────")
+    print(f"  ➜ Access UI:  http://localhost:8000")
+    print(f"  ➜ Network:    http://{local_ip}:8000")
+    print("  ────────────────────────────────────────────────────────────")
+    print("  Hardware must link to your Network IP address.")
+    print("═"*60 + "\n")
+
 _executor = ThreadPoolExecutor(max_workers=4)
 
 # ESP32 camera URL – configurable via env
