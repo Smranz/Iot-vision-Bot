@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+python-multipart
+face-recognition
+opencv-python
+numpy==1.26.4
+jinja2
+websockets
+Pillow
+passlib[bcrypt]
+bcrypt
+python-dotenv
+itsdangerous
+starlette

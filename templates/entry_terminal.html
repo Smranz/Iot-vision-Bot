@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VisionBot – Dual-Auth Terminal</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #030712;
+            --card: rgba(17, 24, 39, 0.8);
+            --primary: #38bdf8;
+            --success: #10b981;
+            --danger: #ef4444;
+            --text: #f8fafc;
+        }
+
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { 
+            font-family: 'Outfit', sans-serif; 
+            background: var(--bg); color: var(--text); 
+            height: 100vh; display: flex; align-items: center; justify-content: center; 
+            overflow: hidden; perspective: 1000px;
+        }
+
+        /* FUTURISTIC BACKGROUND */
+        body::before {
+            content: ""; position: absolute; inset: 0;
+            background: 
+                radial-gradient(circle at 10% 20%, rgba(56, 189, 248, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(56, 189, 248, 0.08) 0%, transparent 40%);
+            z-index: -1; animation: meshFlow 10s ease infinite alternate;
+        }
+        @keyframes meshFlow { 0% { transform: scale(1); } 100% { transform: scale(1.2); } }
+
+        .auth-portal {
+            background: var(--card); backdrop-filter: blur(25px); -webkit-backdrop-filter: blur(25px);
+            border-radius: 40px; width: 95%; max-width: 650px; padding: 3.5rem; text-align: center;
+            border: 1px solid rgba(255,255,255,0.1); 
+            box-shadow: 0 50px 100px -20px rgba(0,0,0,0.8);
+            animation: portalEnter 1s ease-out;
+        }
+        @keyframes portalEnter { from { opacity: 0; transform: scale(0.9) translateY(20px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+
+        /* THE DUAL-AUTH BRIDGE */
+        .auth-bridge { 
+            display: flex; align-items: center; justify-content: center; gap: 3rem; margin-bottom: 2.5rem; 
+            position: relative;
+        }
+        .auth-bridge::after {
+            content: ""; position: absolute; width: 80px; height: 2px;
+            background: rgba(255,255,255,0.1); top: 50%; left: 50%; transform: translate(-50%, -50%);
+            z-index: 0;
+        }
+
+        .auth-step {
+            width: 100px; height: 100px; border-radius: 24px; background: rgba(255,255,255,0.03);
+            border: 2px solid rgba(255,255,255,0.1); display: flex; align-items: center; justify-content: center;
+            font-size: 3rem; position: relative; z-index: 1; transition: 0.4s;
+        }
+        .auth-step.active { border-color: var(--primary); background: rgba(56,189,248,0.1); box-shadow: 0 0 30px rgba(56,189,248,0.2); animation: stepPulse 2s infinite; }
+        .auth-step.done { border-color: var(--success); color: var(--success); background: rgba(16,185,129,0.1); box-shadow: 0 0 30px rgba(16,185,129,0.2); }
+        .auth-step.fail { border-color: var(--danger); color: var(--danger); background: rgba(239,68,68,0.1); }
+
+        @keyframes stepPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+
+        .progress-line {
+            position: absolute; width: 0%; height: 2px; top: 50%; left: 140px; 
+            background: var(--success); transform: translateY(-50%); transition: 1s ease;
+        }
+        .mode-verified .progress-line { width: 80px; }
+
+        h1 { font-size: 2.2rem; font-weight: 800; letter-spacing: -1px; margin-bottom: 0.5rem; }
+        p { font-size: 1rem; opacity: 0.5; margin-bottom: 2.5rem; }
+
+        .status-pill {
+            display: inline-block; padding: 0.8rem 2.5rem; border-radius: 999px;
+            background: #21262d; border: 1px solid rgba(255,255,255,0.1);
+            font-weight: 800; font-size: 0.8rem; letter-spacing: 2px; text-transform: uppercase;
+        }
+        .active .status-pill { background: var(--primary); color: #030712; box-shadow: 0 0 20px rgba(56,189,248,0.3); }
+
+        /* VIDEO AREA */
+        #video-container { 
+            width: 100%; aspect-ratio: 4/3; background: #000; border-radius: 24px; 
+            margin: 2rem 0; overflow: hidden; position: relative; border: 2px solid rgba(255,255,255,0.1);
+            display: none; box-shadow: 0 0 40px rgba(0,0,0,0.5);
+        }
+        video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); }
+
+        .user-view { display: flex; align-items: center; justify-content: center; gap: 1.5rem; margin-bottom: 2rem; }
+        .user-view img { width: 60px; height: 60px; border-radius: 12px; border: 2px solid var(--primary); }
+
+        #step-nfc { display: block; }
+        #step-verify { display: none; }
+    </style>
+</head>
+<body class="mode-nfc">
+
+<div class="auth-portal" id="step-nfc">
+    <div class="auth-bridge">
+        <div class="auth-step active" id="step1-icon">💳</div>
+        <div class="progress-line" id="bridge-line"></div>
+        <div class="auth-step" id="step2-icon">👤</div>
+    </div>
+
+    <h1 id="title-text">SECURE ACCESS</h1>
+    <p id="sub-text">PHASE 1: NFC CREDENTIAL REQUIRED</p>
+    
+    <div class="status-pill" id="pill-text">WAITING FOR CARD...</div>
+</div>
+
+<div class="auth-portal" id="step-verify">
+    <div class="user-view">
+        <img id="user-avatar" src="">
+        <div style="text-align: left;">
+            <p style="margin:0; opacity: 1; color: var(--primary); font-weight: 800; font-size: 0.7rem;">AUTH PHASE 1: OK</p>
+            <h2 id="user-name" style="font-size: 1.5rem; font-weight: 800;">--</h2>
+        </div>
+    </div>
+    
+    <div id="video-container">
+        <video id="laptop-cam" autoplay playsinline></video>
+    </div>
+
+    <div id="scan-status" class="status-pill">PHASE 2: BIOMETRIC AUTH</div>
+</div>
+
+<script>
+    let pollInterval = null;
+    let cameraStream = null;
+    let activePerson = null;
+    let trial = 0;
+
+    function startPolling() {
+        pollInterval = setInterval(async () => {
+            try {
+                const res = await fetch('/api/poll-latest-scan');
+                const data = await res.json();
+                if (data.scanned) {
+                    if (data.success) handleNFCSuccess(data.person);
+                    else handleNFCFailure();
+                }
+            } catch(e) {}
+        }, 1200);
+    }
+
+    async function handleNFCSuccess(person) {
+        clearInterval(pollInterval);
+        activePerson = person;
+        document.body.className = 'mode-verified';
+        
+        // UI Animation to Step 2
+        document.getElementById('step1-icon').className = 'auth-step done';
+        document.getElementById('step1-icon').textContent = '✔';
+        document.getElementById('step2-icon').className = 'auth-step active';
+        document.getElementById('title-text').textContent = 'CARD AUTHORIZED';
+        document.getElementById('pill-text').textContent = 'PROCEED TO PHASE 2';
+        document.getElementById('pill-text').style.background = 'var(--success)';
+
+        setTimeout(() => {
+            document.getElementById('step-nfc').style.display = 'none';
+            document.getElementById('step-verify').style.display = 'block';
+            document.getElementById('user-name').textContent = person.name;
+            document.getElementById('user-avatar').src = `/faces/${person.name.toLowerCase().replace(' ', '_')}.jpg`;
+            initCamera();
+        }, 1800);
+    }
+
+    function handleNFCFailure() {
+        clearInterval(pollInterval);
+        document.getElementById('step1-icon').className = 'auth-step fail';
+        document.getElementById('step1-icon').textContent = '✖';
+        document.getElementById('title-text').textContent = 'ACCESS DENIED';
+        document.getElementById('pill-text').textContent = 'INVALID TOKEN';
+        document.getElementById('pill-text').style.background = 'var(--danger)';
+
+        setTimeout(() => location.reload(), 3500);
+    }
+
+    async function initCamera() {
+        try {
+            cameraStream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+            const video = document.getElementById('laptop-cam');
+            video.srcObject = cameraStream;
+            document.getElementById('video-container').style.display = 'block';
+            setTimeout(processFaceAI, 1500);
+        } catch (err) {
+            alert("Security Error: Webcam blocked.");
+            location.reload();
+        }
+    }
+
+    async function processFaceAI() {
+        if (trial >= 15) { alert("SCAN TIMEOUT."); location.reload(); return; }
+        trial++;
+        document.getElementById('scan-status').textContent = `FACE VERIFYING (${trial}/15)...`;
+
+        const video = document.getElementById('laptop-cam');
+        const canvas = document.createElement('canvas'); canvas.width = 640; canvas.height = 480;
+        const ctx = canvas.getContext('2d'); ctx.drawImage(video, 0, 0, 640, 480);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+
+        try {
+            const res = await fetch('/api/verify-face', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams({
+                    'person_name': activePerson.name,
+                    'rfid_uid': 'AUTO',
+                    'frame': dataUrl
+                })
+            });
+            const result = await res.json();
+
+            if (result.success) {
+                document.getElementById('scan-status').textContent = "DUAL-AUTH SUCCESS";
+                document.getElementById('scan-status').style.background = 'var(--success)';
+                setTimeout(() => {
+                    alert("ACCESS GRANTED: Welcome, " + result.person_name);
+                    location.reload();
+                }, 1000);
+            } else {
+                setTimeout(processFaceAI, 700);
+            }
+        } catch (e) { setTimeout(processFaceAI, 1000); }
+    }
+
+    startPolling();
+</script>
+</body>
+</html>

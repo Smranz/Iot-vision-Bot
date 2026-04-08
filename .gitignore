@@ -1,0 +1,14 @@
+# Ignore local Python settings
+venv/
+__pycache__/
+*.pyc
+
+# Ignore private credentials
+.env
+
+# Ignore temporary database files
+*.db-journal
+*.db-wal
+
+# Keep the database structure but not the local logs (Optional)
+# visionbot.db 
