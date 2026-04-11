@@ -8,17 +8,18 @@ import os
 import io
 import cv2
 import numpy as np
-import face_recognition
 import base64
 import logging
+import torch
 from pathlib import Path
 from typing import List, Dict, Tuple, Optional
 from PIL import Image as PILImage
+from facenet_pytorch import MTCNN, InceptionResnetV1
 
 logger = logging.getLogger(__name__)
 
 KNOWN_FACES_DIR = Path(__file__).parent / "known_faces"
-TOLERANCE = 0.60           # Balanced tolerance for hardware cameras and busy backgrounds
+TOLERANCE = 1.0            # Distance tolerance for FaceNet embeddings
 SCALE_FACTOR = 1.0         # 1:1 scale for QVGA accuracy
 FRAME_THICKNESS = 2
 FONT = cv2.FONT_HERSHEY_DUPLEX
@@ -30,6 +31,13 @@ class FaceService:
         self.known_names: List[str] = []
         self.known_faces_dir: Path = KNOWN_FACES_DIR
         KNOWN_FACES_DIR.mkdir(parents=True, exist_ok=True)
+        
+        self.device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
+        # MTCNN for face detection
+        self.mtcnn = MTCNN(keep_all=True, device=self.device)
+        # InceptionResnetV1 for face embeddings
+        self.resnet = InceptionResnetV1(pretrained='vggface2').eval().to(self.device)
+
         self.load_known_faces()
 
     # ------------------------------------------------------------------
@@ -45,14 +53,24 @@ class FaceService:
             if img_path.suffix.lower() not in {".jpg", ".jpeg", ".png"}:
                 continue
             name = img_path.stem.replace("_", " ").title()
-            image = face_recognition.load_image_file(str(img_path))
-            encodings = face_recognition.face_encodings(image)
-            if encodings:
-                self.known_encodings.append(encodings[0])
-                self.known_names.append(name)
-                logger.info(f"Loaded face: {name}")
-            else:
-                logger.warning(f"No face found in enrolled image: {img_path.name}")
+            
+            try:
+                # Load via PIL for facenet-pytorch compatibility
+                pil_img = PILImage.open(img_path).convert('RGB')
+                
+                # Get crops as tensors directly
+                faces = self.mtcnn(pil_img)
+                
+                if faces is not None and len(faces) > 0:
+                    with torch.no_grad():
+                        encodings = self.resnet(faces.to(self.device)).cpu().numpy()
+                    self.known_encodings.append(encodings[0])
+                    self.known_names.append(name)
+                    logger.info(f"Loaded face: {name}")
+                else:
+                    logger.warning(f"No face found in enrolled image: {img_path.name}")
+            except Exception as e:
+                logger.error(f"Error loading {img_path.name}: {e}")
 
         logger.info(f"Total known faces loaded: {len(self.known_names)}")
 
@@ -68,8 +86,8 @@ class FaceService:
         if image_rgb is None:
             return False, "Could not decode image."
 
-        encodings = face_recognition.face_encodings(image_rgb)
-        if not encodings:
+        boxes, _ = self.mtcnn.detect(image_rgb)
+        if boxes is None or len(boxes) == 0:
             return False, "No face detected in the enrollment image. Please use a clear, front-facing photo."
 
         image_bgr = cv2.cvtColor(image_rgb, cv2.COLOR_RGB2BGR)
@@ -162,31 +180,40 @@ class FaceService:
             (int(w * SCALE_FACTOR), int(h * SCALE_FACTOR)),
         )
 
-        # Upsample once (1) to find smaller faces further from the camera
-        face_locations = face_recognition.face_locations(small, number_of_times_to_upsample=1, model="hog")
-        if not face_locations:
+        boxes, _ = self.mtcnn.detect(small)
+        if boxes is None:
             return []
 
-        face_encodings = face_recognition.face_encodings(small, face_locations)
+        # Extract aligned face bounds directly
+        faces = self.mtcnn.extract(small, boxes, save_path=None)
+        if faces is None:
+            return []
+
+        with torch.no_grad():
+            face_encodings = self.resnet(faces.to(self.device)).cpu().numpy()
 
         results = []
-        for (top, right, bottom, left), encoding in zip(face_locations, face_encodings):
-            top = int(top / SCALE_FACTOR)
-            right = int(right / SCALE_FACTOR)
-            bottom = int(bottom / SCALE_FACTOR)
-            left = int(left / SCALE_FACTOR)
+        for box, encoding in zip(boxes, face_encodings):
+            # MTCNN returns box as [left, top, right, bottom]
+            left_b, top_b, right_b, bottom_b = box
+            
+            top = int(top_b / SCALE_FACTOR)
+            right = int(right_b / SCALE_FACTOR)
+            bottom = int(bottom_b / SCALE_FACTOR)
+            left = int(left_b / SCALE_FACTOR)
 
             name = "Unknown"
             confidence = 0.0
 
             if self.known_encodings:
-                distances = face_recognition.face_distance(self.known_encodings, encoding)
+                distances = np.linalg.norm(self.known_encodings - encoding, axis=1)
                 best_idx = int(np.argmin(distances))
                 best_dist = float(distances[best_idx])
 
                 if best_dist <= TOLERANCE:
                     name = self.known_names[best_idx]
-                    confidence = round(max(0.0, 1.0 - best_dist), 3)
+                    # Convert L2 distance to confidence approximation (0->1)
+                    confidence = round(max(0.0, 1.0 - (best_dist / 1.5)), 3)
 
             results.append({
                 "name": name,
