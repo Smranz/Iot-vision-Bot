@@ -19,7 +19,7 @@ from facenet_pytorch import MTCNN, InceptionResnetV1
 logger = logging.getLogger(__name__)
 
 KNOWN_FACES_DIR = Path(__file__).parent / "known_faces"
-TOLERANCE = 1.0            # Distance tolerance for FaceNet embeddings
+TOLERANCE = 0.70           # Cosine similarity threshold (from production config)
 SCALE_FACTOR = 1.0         # 1:1 scale for QVGA accuracy
 FRAME_THICKNESS = 2
 FONT = cv2.FONT_HERSHEY_DUPLEX
@@ -27,14 +27,20 @@ FONT = cv2.FONT_HERSHEY_DUPLEX
 
 class FaceService:
     def __init__(self):
-        self.known_encodings: List[np.ndarray] = []
+        self.known_encodings: List[torch.Tensor] = []
         self.known_names: List[str] = []
         self.known_faces_dir: Path = KNOWN_FACES_DIR
         KNOWN_FACES_DIR.mkdir(parents=True, exist_ok=True)
         
         self.device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-        # MTCNN for face detection
-        self.mtcnn = MTCNN(keep_all=True, device=self.device)
+        # MTCNN for face detection (Production Config)
+        self.mtcnn = MTCNN(
+            keep_all=True,
+            device=self.device,
+            post_process=True,
+            select_largest=False,
+            min_face_size=40,
+        )
         # InceptionResnetV1 for face embeddings
         self.resnet = InceptionResnetV1(pretrained='vggface2').eval().to(self.device)
 
@@ -63,8 +69,8 @@ class FaceService:
                 
                 if faces is not None and len(faces) > 0:
                     with torch.no_grad():
-                        encodings = self.resnet(faces.to(self.device)).cpu().numpy()
-                    self.known_encodings.append(encodings[0])
+                        encodings = self.resnet(faces.to(self.device))
+                    self.known_encodings.append(encodings[0].cpu())
                     self.known_names.append(name)
                     logger.info(f"Loaded face: {name}")
                 else:
@@ -189,8 +195,14 @@ class FaceService:
         if faces is None:
             return []
 
+        # Ensure correct shape per production code
+        if not isinstance(faces, torch.Tensor):
+            faces = torch.stack([t for t in faces if t is not None])
+        if faces.dim() == 3:
+            faces = faces.unsqueeze(0)
+
         with torch.no_grad():
-            face_encodings = self.resnet(faces.to(self.device)).cpu().numpy()
+            face_encodings = self.resnet(faces.to(self.device))
 
         results = []
         for box, encoding in zip(boxes, face_encodings):
@@ -206,14 +218,14 @@ class FaceService:
             confidence = 0.0
 
             if self.known_encodings:
-                distances = np.linalg.norm(self.known_encodings - encoding, axis=1)
-                best_idx = int(np.argmin(distances))
-                best_dist = float(distances[best_idx])
+                # Calculate Cosine Similarity mapped directly from production code
+                wl_embs = torch.stack(self.known_encodings).to(self.device)
+                sims = torch.nn.functional.cosine_similarity(wl_embs, encoding.unsqueeze(0))
+                best_sim, best_idx = torch.max(sims, dim=0)
 
-                if best_dist <= TOLERANCE:
-                    name = self.known_names[best_idx]
-                    # Convert L2 distance to confidence approximation (0->1)
-                    confidence = round(max(0.0, 1.0 - (best_dist / 1.5)), 3)
+                if best_sim.item() > TOLERANCE:
+                    name = self.known_names[best_idx.item()]
+                    confidence = round(float(best_sim.item()), 3)
 
             results.append({
                 "name": name,
