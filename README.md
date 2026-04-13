@@ -1,15 +1,77 @@
-# VisionBot: Dual-Authentication Security Portal
+# 🤖 VisionBot: Dual-Authentication Security Portal
 
-VisionBot is a high-security access control system that combines **NFC Credential Verification** with **AI-Powered Face Recognition**. The system uses a NodeMCU V3 as a lightweight IoT trigger and your laptop's built-in webcam for professional-grade biometric scanning.
+VisionBot is a professional-grade access control system that combines **NFC Credential Verification** with **AI-Powered Face Recognition**. It uses a NodeMCU V3 (ESP8266) as an IoT trigger and a FastAPI backend to perform biometric verification via a laptop's webcam.
 
 ---
 
-## 🛠️ Hardware Requirements
-* **Microcontroller:** NodeMCU V3 (ESP8266)
-* **NFC Module:** MFRC522 RFID Reader
-* **Camera:** Integrated Laptop Webcam (for high-speed authentication)
+## 🗺️ How the System Works
 
-### Wiring Connections (NodeMCU V3)
+```
+┌─────────────────────────────────────────────────────────┐
+│                     YOUR LAPTOP                         │
+│                                                         │
+│   python -m uvicorn main:app   ← ONE command runs all  │
+│                                                         │
+│   Backend  (main.py)     ← FastAPI server               │
+│   AI       (face_service.py) ← FaceNet recognition     │
+│   Database (database.py) ← SQLite (auto-setup)         │
+│   Frontend (templates/)  ← Jinja2 HTML served by API   │
+│                                                         │
+│   Webcam → Face AI → Access Granted / Denied            │
+└──────────────────────────┬──────────────────────────────┘
+                           │ WiFi (same network)
+                  ┌────────▼────────┐
+                  │  NodeMCU V3     │
+                  │  + MFRC522 NFC  │
+                  │  Scans card →   │
+                  │  POST /api/...  │
+                  └─────────────────┘
+```
+
+---
+
+## ⚡ Quick Start (Daily Run)
+
+Open PowerShell in the project folder and run:
+
+```powershell
+# 1. Start the server
+python -m uvicorn main:app --host 0.0.0.0 --port 8000
+
+# 2. Access the UI
+# → Terminal: http://localhost:8000
+# → Admin:    http://localhost:8000/admin
+```
+
+---
+
+## 💻 Software Setup (First Time Only)
+
+### 1. Install Python
+Install **Python 3.10 to 3.14**. During installation, ensure you check ✅ **"Add Python to PATH"**.
+
+### 2. Install Dependencies
+Run these commands in PowerShell to install the AI engine and web framework:
+
+```powershell
+# Install core packages
+python -m pip install fastapi "uvicorn[standard]" python-multipart opencv-python Pillow jinja2 websockets "passlib[bcrypt]" bcrypt python-dotenv itsdangerous starlette torch torchvision facenet-pytorch tqdm requests --no-deps -q
+
+# Install sub-dependencies
+python -m pip install urllib3 certifi charset-normalizer idna anyio httptools watchfiles websockets uvloop click h11 -q
+```
+
+### 3. Configure Environment
+Copy the example environment file and set your secret key:
+```powershell
+copy .env.example .env
+```
+
+---
+
+## 🔌 Hardware Configuration (NodeMCU V3)
+
+### 1. Wiring (MFRC522 to NodeMCU)
 | MFRC522 Pin | NodeMCU V3 Pin | Description |
 | :--- | :--- | :--- |
 | **SDA (SS)** | **D2** (GPIO 4) | SPI Slave Select |
@@ -18,68 +80,34 @@ VisionBot is a high-security access control system that combines **NFC Credentia
 | **MISO** | **D6** (GPIO 12) | SPI Master In |
 | **RST** | **D1** (GPIO 5) | Module Reset |
 | **GND** | **GND** | Ground |
-| **3.3V** | **3V3** | **Power (Do NOT use 5V)** |
+| **3.3V** | **3V3** | **Power (3.3V ONLY)** |
 
----
-
-## ⚡ Quick Start Commands (Daily Use)
-
-### 1. Find your Laptop IP
-```powershell
-ipconfig | findstr IPv4
-```
-
-### 2. Start the Backend Server
-```powershell
-.\venv\Scripts\activate
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
-
-### 3. Open the Terminal UI
-Open your browser to: `http://localhost:8000`
-
----
-
-## 💻 Initial Software Setup (First Time Only)
-1. Ensure you have **Python 3.10+** installed.
-2. Navigate to the project folder.
-3. Create a virtual environment and install dependencies:
-   ```powershell
-   python -m venv venv
-   .\venv\Scripts\activate
-   pip install -r requirements.txt
-   ```
-
-## 🔌 Hardware Configuration (Arduino IDE)
-
-1. Open `esp32_secucam/esp32_secucam.ino` in the Arduino IDE.
-2. Install the **ESP8266 Board Core** (Tools > Board > Boards Manager).
-3. Install the **MFRC522** library by GithubCommunity.
-4. **Update the IP Address:**
-   Modify the `PYTHON_SERVER` line in the code to match your laptop's current IP:
-   ```cpp
-   const char* PYTHON_SERVER = "http://192.168.1.XX:8000"; 
-   ```
-5. Select Board: **NodeMCU 1.0 (ESP-12E Module)** and click **Upload**.
+### 2. Upload Firmware
+1. Open `esp32_secucam/esp32_secucam.ino` in **Arduino IDE**.
+2. Install **ESP8266 Board Core** and **MFRC522** library.
+3. Update `SSID`, `PASSWORD`, and `PYTHON_SERVER` (your laptop's IP) in the code.
+4. Select Board: **NodeMCU 1.0 (ESP-12E Module)** and click **Upload**.
 
 ---
 
 ## 🚀 How to Use
-1. Open your browser to `http://localhost:8000`.
-2. Scan a registered NFC card.
-3. The Terminal UI will pulse **Green** (Authorized) and automatically open your laptop webcam.
-4. Center your face in the mirror—the AI will verify your identity and grant access!
+1. **Login:** Access `http://localhost:8000/admin` to create an admin account.
+2. **Enroll:** Add a person with their name, NFC Card UID, and a clear face photo.
+3. **Verify:** Go to `http://localhost:8000`. Scan the NFC card to trigger the webcam; look at the camera to verify your identity.
 
 ---
 
 ## 🏗️ Technical Stack
 * **Backend:** FastAPI, Python, Uvicorn
-* **AI/Biometrics:** Face-Recognition (dlib / OpenCV)
-* **Database:** SQLite
+* **AI Engine:** Face-Recognition (MTCNN / FaceNet) via PyTorch
+* **Database:** SQLite3
+* **Hardware:** C++ / Arduino (ESP8266)
 * **Frontend:** HTML5, CSS3, JavaScript (Webcam API)
-* **IoT:** C++ (ESP8266 Arduino Core)
 
+---
 
-
-.\venv\Scripts\python.exe -m uvicorn main:app --host 0.0.0.0
- --port 8000
+## 🔄 Changing WiFi Networks
+Whenever you move to a new network:
+1. Find your new Laptop IP via `ipconfig`.
+2. Update `PYTHON_SERVER` in the Arduino sketch and re-upload.
+3. Update `ESP32_STREAM_URL` in your `.env` file.
